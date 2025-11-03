@@ -1,0 +1,40 @@
+# diffbot_controllers.yaml
+controller_manager:
+  ros__parameters:
+    update_rate: 50
+
+diffbot_ros2_control:
+  ros__parameters:
+    hardware_plugin: "fake_components/GenericSystem"
+    # Names of joints in the robot
+    joints:
+      - wheel_left_joint
+      - wheel_right_joint
+
+joint_state_broadcaster:
+  ros__parameters:
+    use_sim_time: true
+
+diff_drive_controller:
+  ros__parameters:
+    type: diff_drive_controller/DiffDriveController
+    left_wheel_names: ["wheel_left_joint"]
+    right_wheel_names: ["wheel_right_joint"]
+
+    wheel_separation: 0.22        # Distance between wheels
+    wheel_radius: 0.05            # Wheel radius
+
+    publish_rate: 50.0
+    cmd_vel_timeout: 0.5
+    use_stamped_vel: false
+
+    # Frames
+    odom_frame_id: "odom"         # ✅ Correct param name
+    base_frame_id: "base_link"    # ✅ Correct param name
+
+    # Publish odometry
+    publish_odom: true
+    publish_odom_tf: true         # ✅ This ensures TF between odom → base_link
+    enable_odom_tf: true          # Optional, depending on your ROS version
+
+    use_sim_time: true

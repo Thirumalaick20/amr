@@ -11,53 +11,56 @@ import os
 def generate_launch_description():
     pkg_my_robot = get_package_share_directory('my_diff_bot')
 
-    # File paths
+    # ---------------- Paths ----------------
     xacro_file = os.path.join(pkg_my_robot, 'urdf', 'my_diff_bot.urdf.xacro')
     world_file = os.path.join(pkg_my_robot, 'worlds', 'empty.sdf')
     controllers_file = os.path.join(pkg_my_robot, 'config', 'diffbot_controllers.yaml')
-    bridge_file = os.path.join(pkg_my_robot, 'config', 'bridge.yaml')  # ✅ add bridge config
+    rviz_config = os.path.join(pkg_my_robot, 'config', 'my_diff_bot.rviz')
 
-    # Launch argument
     use_sim_time = LaunchConfiguration('use_sim_time', default='true')
 
-    # --- Static transform publisher (lidar frame fix) ---
+    # ---------------- Static TF Fix ----------------
     static_tf_fix_node = Node(
         package='tf2_ros',
         executable='static_transform_publisher',
         name='lidar_frame_fixer',
-        output='screen',
         arguments=[
-            '0', '0', '0',          # translation (x, y, z)
-            '0', '0', '0',          # rotation (roll, pitch, yaw)
-            'lidar_link',           # parent
-            'my_diff_bot/base_link/lidar_sensor'  # child
+            '0', '0', '0',
+            '0', '0', '0',
+            'lidar_link',
+            'my_diff_bot/base_link/lidar_sensor'
         ],
-        parameters=[{'use_sim_time': use_sim_time}]
+        parameters=[{'use_sim_time': use_sim_time}],
+        output='screen'
     )
 
-    # --- ROS-Gazebo Bridge ---
-    bridge_node = Node(
-        package='ros_gz_bridge',
-        executable='parameter_bridge',
-        name='ros_gz_bridge',
-        output='screen',
-        parameters=[bridge_file],  # ✅ Correct way to pass the YAML file
-        arguments=['--ros-args'],
+    # ---------------- Gazebo ----------------
+    gz_sim = IncludeLaunchDescription(
+        PythonLaunchDescriptionSource(
+            os.path.join(
+                get_package_share_directory('ros_gz_sim'),
+                'launch',
+                'gz_sim.launch.py'
+            )
+        ),
+        launch_arguments={'gz_args': f'-r {world_file}'}.items()
     )
 
-    # --- Robot State Publisher ---
+    # ---------------- Robot State Publisher ----------------
     robot_state_publisher = Node(
         package='robot_state_publisher',
         executable='robot_state_publisher',
-        name='robot_state_publisher',
-        output='screen',
         parameters=[{
-            'robot_description': ParameterValue(Command(['xacro ', xacro_file]), value_type=str),
+            'robot_description': ParameterValue(
+                Command(['xacro ', xacro_file]),
+                value_type=str
+            ),
             'use_sim_time': use_sim_time
-        }]
+        }],
+        output='screen'
     )
 
-    # --- ROS2 Control Node ---
+    # ---------------- ros2_control ----------------
     ros2_control_node = Node(
         package='controller_manager',
         executable='ros2_control_node',
@@ -69,15 +72,7 @@ def generate_launch_description():
         output='screen'
     )
 
-    # --- Ignition Gazebo Simulation ---
-    gz_sim = IncludeLaunchDescription(
-        PythonLaunchDescriptionSource(
-            os.path.join(get_package_share_directory('ros_gz_sim'), 'launch', 'gz_sim.launch.py')
-        ),
-        launch_arguments={'gz_args': f'-r {world_file}'}.items()
-    )
-
-    # --- Spawn Robot ---
+    # ---------------- Spawn Robot ----------------
     spawn_robot = Node(
         package='ros_ign_gazebo',
         executable='create',
@@ -92,34 +87,62 @@ def generate_launch_description():
         output='screen'
     )
 
-    # --- Controller Spawners ---
+    # ---------------- Controllers ----------------
     joint_state_spawner = Node(
         package='controller_manager',
         executable='spawner',
-        arguments=['joint_state_broadcaster', '--controller-manager', '/controller_manager'],
+        arguments=['joint_state_broadcaster'],
         output='screen'
     )
 
     diff_drive_spawner = Node(
         package='controller_manager',
         executable='spawner',
-        arguments=['diff_drive_controller', '--controller-manager', '/controller_manager'],
+        arguments=['diff_drive_controller'],
         output='screen'
     )
 
-    # --- Final Launch Description ---
+    # ---------------- ROS ↔ Gazebo Bridge (EXACT COMMAND YOU GAVE) ----------------
+    bridge_node = Node(
+        package='ros_gz_bridge',
+        executable='parameter_bridge',
+        arguments=[
+            '/cmd_vel@geometry_msgs/msg/Twist@gz.msgs.Twist',
+            '/odom@nav_msgs/msg/Odometry@gz.msgs.Odometry',
+            '/joint_states@sensor_msgs/msg/JointState@gz.msgs.Model',
+            '/scan@sensor_msgs/msg/LaserScan@gz.msgs.LaserScan',
+            '/tf@tf2_msgs/msg/TFMessage@gz.msgs.Pose_V'
+        ],
+        output='screen'
+    )
+
+    # ---------------- RViz ----------------
+    rviz_node = Node(
+        package='rviz2',
+        executable='rviz2',
+        name='rviz2',
+        arguments=['-d', rviz_config],
+        parameters=[{'use_sim_time': use_sim_time}],
+        output='screen'
+    )
+
+    # ---------------- Launch ----------------
     return LaunchDescription([
         DeclareLaunchArgument(
             'use_sim_time',
             default_value='true',
-            description='Use simulation (Gazebo) clock if true'
+            description='Use simulation clock'
         ),
+
         gz_sim,
         robot_state_publisher,
         ros2_control_node,
         spawn_robot,
+
         joint_state_spawner,
         diff_drive_spawner,
-        bridge_node,         # ✅ Added bridge node here
-        static_tf_fix_node   # ✅ Your TF correction
+
+        bridge_node,
+        static_tf_fix_node,
+        rviz_node
     ])

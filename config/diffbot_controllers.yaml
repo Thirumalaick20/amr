@@ -14,6 +14,7 @@ diff_drive_controller:
     base_frame_id: base_link
     odom_frame_id: odom
     enable_odom_tf: true
+    publish_tf: true
     use_stamped_vel: false
 
     # 🛞 specify your wheel joint names exactly as in URDF
